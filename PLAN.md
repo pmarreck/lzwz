@@ -1,0 +1,56 @@
+---
+purpose: Track lzwz work items — the strict shared LZW decoder and its migration.
+audience: both
+maintained_by: agent
+---
+
+# LZWZ — Plan
+
+## In progress
+
+- [ ] Publish public GitHub repo `pmarreck/lzwz` and push `yolo`; report the
+      published commit + package hash to the coordinating agent.
+
+## Completed
+
+- [x] Implement the strict shared LZW decoder from `ORACLE.md`, TDD-first,
+      with independent known-answer vectors. Red state observed (5
+      terminator-omission tests failed against the EOF-tolerant "initial"
+      behavior with partial-output success), then made green by the one-line
+      strict fix. 24/24 tests pass. (2026-07-17 ~18:17 EST)
+- [x] MIT scaffolding: `build.zig` (ReleaseFast default), `build.zig.zon`
+      (no deps), `flake.nix` (zig-overlay 0.16, `packages.default` +
+      `checks.build`/`checks.test`), `./build`, `./test`, LICENSE, README.
+      Sandboxed `nix build` and `nix build .#checks.<sys>.test` both pass.
+      (2026-07-17 ~18:17 EST)
+- [x] Declarative `Profile` (bit order, initial/max width, clear/end/first,
+      growth timing) for TIFF 6.0, legacy TIFF, PDF `EarlyChange` 0/1, GIF.
+      Caller-supplied bounded output; exact `Report` (decoded_len,
+      bits_consumed, bytesConsumed, paddingBits, trailingBytes). Sole
+      dictionary/code-width state machine in the core. (2026-07-17)
+
+## Migration queue (owned by the coordinating agent, not lzwz)
+
+- [ ] `tiffz` imports `lzwz`, deletes `src/compressions/lzw.zig`; TIFF 6.0 +
+      legacy warnings stay precise; strip/tile length vs image geometry check.
+- [ ] Validate imports `lzwz` for PDF + GIF; deletes `lzw_decoder.zig`,
+      `tiff_lzw_decoder.zig`, and the private GIF decoder; TIFF deep
+      validation goes only through `tiffz` (no fallback path).
+- [ ] Full green suites for lzwz + tiffz + Validate; signed
+      sniper/bolter/shotgun measurements for `bali.tif`.
+
+## Follow-ups / nice-to-have
+
+- [ ] `./bm` scaling-ratio + constant-factor perf gate (MFIC metamorphic;
+      `// complexity: O(n)` claim already on `decode`). Deferred so the
+      correctness suite stays free of wall-clock timing.
+- [ ] A deterministic per-format "good corpus" of real fixtures (TIFF strip,
+      GIF frame) once the devshell fixture toolchain is wired — complements
+      the hand-authored KATs and the qpdf-oracle PDF vector.
+
+## Key findings
+
+- The real Sparkpost `EarlyChange=1` /LZWDecode SMask stream (qpdf SHA-256
+  oracle) **passes under the strict terminator rule** — it carries a proper
+  EOD(257). So strict decoding catches truncation without rejecting valid
+  real-world files. This is the migration-safety evidence for PDF.

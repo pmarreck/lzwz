@@ -1,0 +1,12 @@
+# Dirtree: Stateful directory trees in the CLI for humans and LLMs. https://github.com/pmarreck/dirtree
+ver=1.2
+annotate=[
+	build.zig = ReleaseFast-default build: lzwz static lib + public module + test step over tests/*.zig
+	flake.nix = Zig 0.16 (zig-overlay) pure-library flake: packages.default (static lib) + checks.build/test, no deps
+	src/lzwz.zig = Strict bounded allocation-free LZW decoder core: Profile/Report/DecodeError + single dictionary/code-width state machine (decode)
+	tests/core_test.zig = Profile-agnostic proofs: KwKwK, forward-ref/KwKwK malformed, dest exhaustion w/ guard bytes, Report accounting, partial-final-code
+	tests/gif_test.zig = GIF min_code_size=2 vectors: minimal valid, missing-EOI IncompleteSource, KwKwK, 3->4 bit late boundary
+	tests/helpers.zig = Independent LZW code packer (MSB/LSB) for known-answer tests — separate from the decoder under test
+	tests/pdf_test.zig = PDF LZWDecode EarlyChange 0/1 vectors incl. missing-EOD + real Sparkpost SMask stream (qpdf SHA-256 oracle)
+	tests/tiff_test.zig = TIFF 6.0 (early) + legacy (late) vectors incl. missing-EOD IncompleteSource + width-growth boundary crossings
+]

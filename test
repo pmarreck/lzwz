@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Run the entire lzwz unit suite. Accumulates nothing extra — the Zig
+# test runner already aggregates failures and returns a nonzero exit code.
+# Uses the dev-shell Zig for fast iteration; CI runs the equivalent
+# `nix build .#checks.<system>.test` sandboxed derivation.
+set -u
+cd "$(dirname "$0")"
+exec nix develop -c zig build test "$@"

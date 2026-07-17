@@ -1,0 +1,20 @@
+# Zig build artifacts
+zig-out/
+zig-cache/
+.zig-cache/
+
+# Nix build results
+result
+result-*
+
+# Tool indexes and live agent mail
+.codescan/
+inbox/
+
+# Linked instruction files (symlinks into sibling projects / vault) — never commit
+AGENTS.md
+CLAUDE.md
+ZIG_RECENT_API_CHANGES.md
+
+# Host artifacts
+.DS_Store

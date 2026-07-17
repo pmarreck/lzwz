@@ -1,0 +1,119 @@
+# lzwz
+
+A strict, bounded, allocation-free **LZW decoding core** in pure Zig — one
+dictionary/code-width state machine shared by the distinct wire-format
+profiles (TIFF 6.0, legacy TIFF, PDF `LZWDecode`, GIF). It centralizes the
+dictionary behavior while making each format's bit order, code-width
+growth, and terminator contract explicit.
+
+First consumers: TIFF (`tiffz`), PDF, and GIF deep validation in Mecha
+Validate.
+
+## Why it exists
+
+Every prior copy of this logic claimed that an incomplete LZW stream is an
+error, but each decode loop effectively did:
+
+```zig
+const code = reader.readCode(width) orelse break; // silently succeeds at EOF
+```
+
+…so they reported **success with partial output** when physical EOF
+occurred before the required EOD/EOI terminator. `lzwz` makes that failure
+mode impossible: reaching EOF before the terminator — including a partial
+final code — is `error.IncompleteSource`, never a success. A decoder has
+not validated a stream merely by reaching EOF.
+
+## Design
+
+- **Pure, in-memory:** no filesystem, clock, global mutable state, or
+  implicit allocator. The **caller supplies the output buffer**.
+- **One state machine:** dictionary growth, KwKwK handling, variable code
+  width, and terminator handling live only in `decode`. Format adapters
+  pick a `Profile` and decide what to do with the decoded bytes — they do
+  not duplicate any of it.
+- **Declarative profiles:** every wire-format decision is an explicit
+  field. There are no hidden format defaults.
+- **Exact report:** `decode` returns decoded byte count plus the source
+  bit consumption, from which byte/padding/trailing accounting derives so
+  an adapter can enforce its own container rule on bytes *after* the
+  terminator (TIFF strip padding, PDF EOD marker, etc.).
+
+### Profiles
+
+| Profile | Bit order | Initial width / codes | Width growth |
+| --- | --- | --- | --- |
+| `Profile.tiff6()`        | MSB-first | 9; clear 256, EOD 257, first 258 | early (`2^width - 1`) |
+| `Profile.tiffLegacy()`   | LSB-first | 9; same codes | late (`2^width`) |
+| `Profile.pdf(early)`     | MSB-first | 9; same codes | `early ? 2^width-1 : 2^width` (PDF default `EarlyChange = 1`) |
+| `Profile.gif(min_code_size)` | LSB-first | `min_code_size + 1`; clear `2^m`, EOI `2^m+1`, first `2^m+2` | late, capped at 12 bits |
+
+## API
+
+```zig
+const lzwz = @import("lzwz");
+
+var out: [45312]u8 = undefined; // caller-owned, bounded
+const report = try lzwz.decode(lzwz.Profile.pdf(true), compressed, &out);
+
+report.decoded_len            // bytes written to out
+report.bits_consumed          // source bits consumed incl. terminator
+report.bytesConsumed()        // whole source bytes touched
+report.paddingBits()          // unused bits in the final byte
+report.trailingBytes(src.len) // bytes after the terminator's byte
+```
+
+`decode` returns `error{ MalformedCode, IncompleteSource, DestTooSmall }`:
+
+- `MalformedCode` — invalid forward reference (code past the next table
+  index) or invalid KwKwK state (self-reference with no previous code).
+- `IncompleteSource` — physical EOF before the mandatory EOD/EOI, including
+  a partial final code.
+- `DestTooSmall` — the destination buffer is too small; no out-of-bounds
+  write occurs (bounds are checked before every write).
+
+## Build & test
+
+```sh
+./test          # nix develop -c zig build test  (24 unit tests)
+./build         # ReleaseFast static library -> zig-out/lib/liblzwz.a
+nix build       # sandboxed library artifact -> result/lib/liblzwz.a
+nix build .#checks.<system>.test   # sandboxed CI test derivation
+```
+
+Requires Zig 0.16.0 (pinned via `flake.nix` + zig-overlay). No Zig
+dependencies — `zig build` never touches the network, which keeps this a
+clean source for downstream Nix fixed-output dependencies.
+
+## Consuming from another Zig project (Nix fixed-output)
+
+`build.zig.zon`:
+
+```zig
+.lzwz = .{
+    .url = "git+https://github.com/pmarreck/lzwz#<commit>",
+    .hash = "<zig package hash>",
+},
+```
+
+`build.zig`: `const lzwz = b.dependency("lzwz", .{...}).module("lzwz");`
+then `your_module.addImport("lzwz", lzwz);`.
+
+## Deferred audit decisions
+
+Per the acceptance contract, `lzwz` does **not** invent new strictness
+during this extraction beyond the mandatory terminator. Two items are left
+as explicit audit decisions, to be tightened only with independent
+compatibility evidence:
+
+1. **Initial clear code.** A leading clear code is accepted but not
+   *required* (real TIFF/PDF/GIF encoders emit one, but the state machine
+   starts in a valid post-clear state regardless).
+2. **Trailing pad bits.** Nonzero padding bits after the terminator are
+   reported (`paddingBits`) but not rejected; the container format decides.
+   The GIF `min_code_size = 1` corner uses the mainstream `>= 2^width`
+   growth check rather than a special case.
+
+## License
+
+MIT © 2026 Peter Marreck

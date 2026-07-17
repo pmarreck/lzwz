@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Build the lzwz static library. ReleaseFast by default; pass --debug for
+# a Debug build, or --test to run the unit suite instead.
+set -u
+cd "$(dirname "$0")"
+
+mode=ReleaseFast
+run_tests=0
+passthrough=()
+for arg in "$@"; do
+	case "$arg" in
+		--debug) mode=Debug ;;
+		--test) run_tests=1 ;;
+		*) passthrough+=("$arg") ;;
+	esac
+done
+
+if [ "$run_tests" -eq 1 ]; then
+	exec nix develop -c zig build test "${passthrough[@]}"
+fi
+exec nix develop -c zig build -Doptimize="$mode" "${passthrough[@]}"
