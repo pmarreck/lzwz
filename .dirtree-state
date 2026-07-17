@@ -3,8 +3,9 @@ ver=1.2
 annotate=[
 	build.zig = ReleaseFast-default build: lzwz static lib + public module + test step over tests/*.zig
 	flake.nix = Zig 0.16 (zig-overlay) pure-library flake: packages.default (static lib) + checks.build/test, no deps
-	src/lzwz.zig = Strict bounded allocation-free LZW decoder core: Profile/Report/DecodeError + single dictionary/code-width state machine (decode)
+	src/lzwz.zig = Strict bounded LZW core: Profile/Report/DecodeError; one decodeGeneric state machine (comptime sink) behind decode (BufferSink) + decodeExactExtent (CountSink)
 	tests/core_test.zig = Profile-agnostic proofs: KwKwK, forward-ref/KwKwK malformed, dest exhaustion w/ guard bytes, Report accounting, partial-final-code
+	tests/count_test.zig = Count-only exact-extent (decodeExactExtent) proofs: exact len success, missing-EOI IncompleteSource-at-count, EOI-before/exceeds len DecodedLengthMismatch, differential vs decode()
 	tests/gif_test.zig = GIF min_code_size=2 vectors: minimal valid, missing-EOI IncompleteSource, KwKwK, 3->4 bit late boundary
 	tests/helpers.zig = Independent LZW code packer (MSB/LSB) for known-answer tests — separate from the decoder under test
 	tests/pdf_test.zig = PDF LZWDecode EarlyChange 0/1 vectors incl. missing-EOD + real Sparkpost SMask stream (qpdf SHA-256 oracle)

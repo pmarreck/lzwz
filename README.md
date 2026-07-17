@@ -72,6 +72,27 @@ report.trailingBytes(src.len) // bytes after the terminator's byte
 - `DestTooSmall` — the destination buffer is too small; no out-of-bounds
   write occurs (bounds are checked before every write).
 
+### Count-only exact-extent decode
+
+When you need to prove a decoded byte count without materializing (or being
+forced to allocate) the output — e.g. validating a GIF frame whose declared
+`width * height` may be ~4.3 GiB while your input is capped far below that —
+use the count-only entry point. It runs the *same* state machine as `decode`
+but only counts bytes and takes no destination buffer:
+
+```zig
+const report = try lzwz.decodeExactExtent(lzwz.Profile.gif(min_code_size), src, width * height);
+// report.decoded_len == width * height, guaranteed on success.
+```
+
+Success requires the decoded length to equal `expected_len` exactly. Output
+beyond it is rejected mid-stream (no full-length work, no allocation); output
+below it is rejected at the terminator — both `error.DecodedLengthMismatch`.
+`MalformedCode` and the strict `IncompleteSource` are preserved: physical EOF
+before the terminator is `IncompleteSource` **even when the running count
+already equals `expected_len`** — only a required terminator proves complete
+input. It never returns `DestTooSmall`.
+
 ## Build & test
 
 ```sh

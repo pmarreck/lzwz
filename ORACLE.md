@@ -60,6 +60,34 @@ invent a new strict rule for initial-clear or trailing-pad-bit values during
 this extraction; record those as separate audit decisions with compatibility
 evidence.
 
+## Count-only exact-extent entry point
+
+Some adapters must prove a decoded byte count without materializing the
+output.  A GIF Image Descriptor may declare `width * height` approaching
+4.3 GiB while the validator caps input at ~100 MiB; allocating a full output
+merely to count it would be a decompression-bomb / OOM regression.
+
+The core therefore exposes a second public entry point that runs the **same**
+dictionary/code-width state machine as the buffered decode — no second LZW
+implementation — but only counts emitted bytes and takes no destination
+buffer:
+
+```zig
+pub fn decodeExactExtent(profile: Profile, src: []const u8, expected_len: usize) DecodeError!Report
+```
+
+Contract:
+
+- Success requires the decoded byte count to equal `expected_len` exactly,
+  returning the same `Report` the buffered decode would.
+- Output beyond `expected_len` is rejected mid-stream (no full-length work,
+  no allocation) with a distinct `DecodedLengthMismatch`; output below it is
+  rejected at the terminator with the same error.
+- `MalformedCode` and the strict `IncompleteSource` are preserved.  Physical
+  EOF before the terminator is `IncompleteSource` **even when the running
+  count already equals `expected_len`** — only a required terminator proves
+  complete LZW input.
+
 ## Required red-to-green tests
 
 Before implementation, add a test for each profile that contains valid data

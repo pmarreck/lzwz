@@ -46,6 +46,7 @@ pub fn build(b: *std.Build) void {
         "tests/tiff_test.zig",
         "tests/pdf_test.zig",
         "tests/gif_test.zig",
+        "tests/count_test.zig",
     };
     for (test_files) |tf| {
         const tmod = b.createModule(.{

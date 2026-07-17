@@ -8,10 +8,19 @@ maintained_by: agent
 
 ## In progress
 
-- [ ] Publish public GitHub repo `pmarreck/lzwz` and push `yolo`; report the
-      published commit + package hash to the coordinating agent.
+- [ ] (none — awaiting migration by the coordinating agent)
 
 ## Completed
+
+- [x] `decodeExactExtent` (count-only exact-extent, v0.2.0): runs the SAME
+      state machine as `decode` via a comptime output sink (BufferSink vs
+      CountSink) — no second LZW impl. Validates `decoded_len == expected_len`
+      with no destination buffer; `DecodedLengthMismatch` for over/under;
+      preserves strict `IncompleteSource` (EOF before terminator even when
+      count already equals expected). Red-then-green, 5 new tests, 29/29 pass.
+      (2026-07-17 ~18:55 EST)
+- [x] Publish public GitHub repo `pmarreck/lzwz`, push `yolo`, report pin +
+      package hash to the coordinating agent. (2026-07-17 ~18:22 EST)
 
 - [x] Implement the strict shared LZW decoder from `ORACLE.md`, TDD-first,
       with independent known-answer vectors. Red state observed (5

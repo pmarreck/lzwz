@@ -47,6 +47,11 @@ pub const DecodeError = error{
     /// The caller-supplied destination buffer is too small; no
     /// out-of-bounds write occurs.
     DestTooSmall,
+    /// (Count-only path only.) The decoded byte count did not equal the
+    /// exact `expected_len` — either the stream produced more bytes than
+    /// requested (caught mid-stream, no full buffer materialized) or fewer
+    /// bytes before its terminator. Never returned by `decode`.
+    DecodedLengthMismatch,
 };
 
 /// Exact result of a successful decode.
@@ -241,12 +246,57 @@ const BitReader = struct {
     }
 };
 
-/// Decode an LZW code stream under `profile` from `src` into the
-/// caller-supplied `dest`, returning an exact `Report`.
+/// Output policy that writes decoded bytes into a caller-supplied buffer.
+/// Used by `decode`.
+const BufferSink = struct {
+    dest: []u8,
+
+    inline fn emitCode(self: *BufferSink, dict: *const [MAX_ENTRIES]Entry, code: u16, pos: usize) DecodeError!usize {
+        return emitString(dict, code, self.dest, pos);
+    }
+    inline fn emitByte(self: *BufferSink, byte: u8, pos: usize) DecodeError!usize {
+        if (pos >= self.dest.len) return DecodeError.DestTooSmall;
+        self.dest[pos] = byte;
+        return pos + 1;
+    }
+    inline fn finish(self: *const BufferSink, total: usize) DecodeError!void {
+        _ = self;
+        _ = total;
+    }
+};
+
+/// Output policy that only COUNTS decoded bytes and enforces an exact
+/// expected length, without a destination buffer. Used by
+/// `decodeExactExtent` so a caller can validate `decoded_len == N` (e.g.
+/// a GIF frame's width*height) without materializing — and without being
+/// forced to allocate — a possibly-enormous output.
+const CountSink = struct {
+    expected_len: usize,
+
+    // Invariant: `pos <= expected_len` on entry (emits never let it pass),
+    // so `expected_len - pos` is overflow-safe on every target.
+    inline fn emitCode(self: *CountSink, dict: *const [MAX_ENTRIES]Entry, code: u16, pos: usize) DecodeError!usize {
+        const len = dict[code].length;
+        if (len > self.expected_len - pos) return DecodeError.DecodedLengthMismatch;
+        return pos + len;
+    }
+    inline fn emitByte(self: *CountSink, byte: u8, pos: usize) DecodeError!usize {
+        _ = byte;
+        if (pos >= self.expected_len) return DecodeError.DecodedLengthMismatch;
+        return pos + 1;
+    }
+    inline fn finish(self: *const CountSink, total: usize) DecodeError!void {
+        if (total != self.expected_len) return DecodeError.DecodedLengthMismatch;
+    }
+};
+
+/// The single LZW state machine, parameterized by an output policy (sink):
+/// dictionary growth, KwKwK, variable code width, and the strict terminator
+/// live here exactly once. `decode` and `decodeExactExtent` differ only in
+/// their sink — there is no second LZW implementation.
 ///
-/// complexity: O(n) in the decoded byte count (each byte is written once;
-/// prefix-chain walks sum to the output length).
-pub fn decode(profile: Profile, src: []const u8, dest: []u8) DecodeError!Report {
+/// complexity: O(n) in the decoded byte count.
+fn decodeGeneric(comptime SinkT: type, sink: *SinkT, profile: Profile, src: []const u8) DecodeError!Report {
     const clear = profile.clear_code;
     const end = profile.end_code;
     const first = profile.first_code;
@@ -270,7 +320,9 @@ pub fn decode(profile: Profile, src: []const u8, dest: []u8) DecodeError!Report 
         // decoders effectively did `readCode(...) orelse break`, silently
         // succeeding at physical EOF before EOD/EOI. Reaching EOF here —
         // including a partial final code — means the mandatory terminator
-        // was never read, which is incompleteness, not success.
+        // was never read, which is incompleteness, not success. This holds
+        // even for the count-only path when the count already equals the
+        // expected length: only the terminator proves complete input.
         const code = reader.readCode(code_width) orelse return DecodeError.IncompleteSource;
         bits_consumed += code_width;
 
@@ -293,13 +345,11 @@ pub fn decode(profile: Profile, src: []const u8, dest: []u8) DecodeError!Report 
             // is (string of prev) + (first byte of prev).
             const pc = prev_code orelse return DecodeError.MalformedCode;
             const fb = firstByte(&dict, pc);
-            di = try emitString(&dict, pc, dest, di);
-            if (di >= dest.len) return DecodeError.DestTooSmall;
-            dest[di] = fb;
-            di += 1;
+            di = try sink.emitCode(&dict, pc, di);
+            di = try sink.emitByte(fb, di);
             k = fb;
         } else {
-            di = try emitString(&dict, code, dest, di);
+            di = try sink.emitCode(&dict, code, di);
             k = firstByte(&dict, code);
         }
 
@@ -319,14 +369,41 @@ pub fn decode(profile: Profile, src: []const u8, dest: []u8) DecodeError!Report 
         prev_code = code;
     }
 
+    try sink.finish(di);
     return .{ .decoded_len = di, .bits_consumed = bits_consumed };
+}
+
+/// Decode an LZW code stream under `profile` from `src` into the
+/// caller-supplied `dest`, returning an exact `Report`. Never returns
+/// `DecodedLengthMismatch` (that is the count-only path's error).
+pub fn decode(profile: Profile, src: []const u8, dest: []u8) DecodeError!Report {
+    var sink = BufferSink{ .dest = dest };
+    return decodeGeneric(BufferSink, &sink, profile, src);
+}
+
+/// Count-only exact-extent decode: run the full LZW state machine but only
+/// COUNT decoded bytes, requiring the total to equal `expected_len`
+/// exactly. Takes no destination buffer, so a caller can prove a decoded
+/// length (e.g. a GIF frame's width*height) and terminator-completeness
+/// without allocating — or being exposed to — a possibly-enormous output.
+///
+/// Returns the same successful `Report` as `decode` when the length is
+/// exact. Preserves `MalformedCode` and the strict `IncompleteSource`
+/// (physical EOF before the terminator is incomplete even when the count
+/// already equals `expected_len`). Output beyond `expected_len` is caught
+/// mid-stream (no full-length work); output below it is caught at the
+/// terminator; either is `DecodedLengthMismatch`. Never returns
+/// `DestTooSmall`.
+pub fn decodeExactExtent(profile: Profile, src: []const u8, expected_len: usize) DecodeError!Report {
+    var sink = CountSink{ .expected_len = expected_len };
+    return decodeGeneric(CountSink, &sink, profile, src);
 }
 
 /// Emit the string for `code` into `dest` at `pos`, bounds-checked before
 /// any write so a too-small destination never writes out of bounds.
 fn emitString(dict: *const [MAX_ENTRIES]Entry, code: u16, dest: []u8, pos: usize) DecodeError!usize {
     const len = dict[code].length;
-    if (pos + len > dest.len) return DecodeError.DestTooSmall;
+    if (len > dest.len - pos) return DecodeError.DestTooSmall;
     var p = pos + len;
     var cur = code;
     while (true) {
