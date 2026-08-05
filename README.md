@@ -93,6 +93,13 @@ before the terminator is `IncompleteSource` **even when the running count
 already equals `expected_len`** — only a required terminator proves complete
 input. It never returns `DestTooSmall`.
 
+Container adapters with an explicit legacy-compatibility policy may instead
+call `decodeExactExtentAllowMissingEnd`. It accepts a missing terminator only
+when the decoded count is exact and the sub-code tail at physical EOF contains
+zero padding bits. The returned `EndStatus` distinguishes an explicit end code
+from `clean_eof_without_end`; short, overlong, malformed, and nonzero partial
+code inputs remain errors. The strict APIs above are unchanged.
+
 ## Build & test
 
 ```sh

@@ -52,6 +52,73 @@ test "decodeExactExtent: missing EOI is IncompleteSource even when the count alr
     try std.testing.expectError(lzwz.DecodeError.IncompleteSource, lzwz.decodeExactExtent(gif2(), src, 1));
 }
 
+test "decodeExactExtentAllowMissingEnd: clean zero-padding EOF at exact extent is classified separately" {
+    // CLEAR + one literal, no EOI. The two unused high bits in the packed
+    // byte are zero padding, so the physical EOF is clean and the exact
+    // one-byte extent independently prevents accepting truncated output.
+    const src = try h.pack(talloc, LSB, &.{
+        .{ .v = 4, .w = 3 },
+        .{ .v = 1, .w = 3 },
+    });
+    defer talloc.free(src);
+
+    const r = try lzwz.decodeExactExtentAllowMissingEnd(gif2(), src, 1);
+    try std.testing.expectEqual(@as(usize, 1), r.report.decoded_len);
+    try std.testing.expectEqual(lzwz.EndStatus.clean_eof_without_end, r.end_status);
+}
+
+test "decodeExactExtentAllowMissingEnd: explicit end remains distinguishable" {
+    const src = try h.pack(talloc, LSB, &clear_1_2_eoi);
+    defer talloc.free(src);
+
+    const r = try lzwz.decodeExactExtentAllowMissingEnd(gif2(), src, 2);
+    try std.testing.expectEqual(lzwz.EndStatus.end_code, r.end_status);
+}
+
+test "decodeExactExtentAllowMissingEnd: exact-extent classifier rejects short overlong malformed and dirty partial input" {
+    const short = try h.pack(talloc, LSB, &.{
+        .{ .v = 4, .w = 3 },
+        .{ .v = 1, .w = 3 },
+    });
+    defer talloc.free(short);
+    try std.testing.expectError(
+        lzwz.DecodeError.DecodedLengthMismatch,
+        lzwz.decodeExactExtentAllowMissingEnd(gif2(), short, 2),
+    );
+
+    const overlong = try h.pack(talloc, LSB, &.{
+        .{ .v = 4, .w = 3 },
+        .{ .v = 1, .w = 3 },
+        .{ .v = 2, .w = 3 },
+    });
+    defer talloc.free(overlong);
+    try std.testing.expectError(
+        lzwz.DecodeError.DecodedLengthMismatch,
+        lzwz.decodeExactExtentAllowMissingEnd(gif2(), overlong, 1),
+    );
+
+    const malformed = try h.pack(talloc, LSB, &.{
+        .{ .v = 4, .w = 3 },
+        .{ .v = 7, .w = 3 }, // forward reference: next assignable is 6
+    });
+    defer talloc.free(malformed);
+    try std.testing.expectError(
+        lzwz.DecodeError.MalformedCode,
+        lzwz.decodeExactExtentAllowMissingEnd(gif2(), malformed, 1),
+    );
+
+    // Same clean one-byte vector with a nonzero unused padding bit. A caller
+    // cannot label this a clean physical EOF because it may be a truncated
+    // next code rather than benign byte packing.
+    var dirty = try talloc.dupe(u8, short);
+    defer talloc.free(dirty);
+    dirty[dirty.len - 1] |= 0x80;
+    try std.testing.expectError(
+        lzwz.DecodeError.IncompleteSource,
+        lzwz.decodeExactExtentAllowMissingEnd(gif2(), dirty, 1),
+    );
+}
+
 test "decodeExactExtent: EOI before the expected length is DecodedLengthMismatch" {
     const src = try h.pack(talloc, LSB, &clear_1_2_eoi);
     defer talloc.free(src);

@@ -85,6 +85,19 @@ pub const Report = struct {
     }
 };
 
+/// How an exact-extent compatibility decode ended. Strict callers continue
+/// using `decode` or `decodeExactExtent`, which always require `end_code`.
+pub const EndStatus = enum {
+    end_code,
+    clean_eof_without_end,
+};
+
+/// Exact report plus the independently observable termination condition.
+pub const CompatibilityReport = struct {
+    report: Report,
+    end_status: EndStatus,
+};
+
 /// The largest table index the 12-bit code space can address. Codes are
 /// 0..4095; index 4096 is "table full" and never written.
 const MAX_ENTRIES: u16 = 4096;
@@ -201,6 +214,30 @@ const BitReader = struct {
         };
     }
 
+    /// Prove the sub-code tail at physical EOF is only zero byte padding.
+    /// Nonzero residual bits may be a truncated next code and stay incomplete.
+    fn remainingBitsAreZero(self: *const BitReader) bool {
+        if (self.byte_pos >= self.data.len) return true;
+
+        const current = self.data[self.byte_pos];
+        const remaining_in_byte: u4 = 8 - @as(u4, self.bit_pos);
+        const current_mask: u8 = switch (self.order) {
+            .msb_first => if (self.bit_pos == 0)
+                0xff
+            else
+                @as(u8, @intCast((@as(u16, 1) << remaining_in_byte) - 1)),
+            .lsb_first => if (self.bit_pos == 0)
+                0xff
+            else
+                @as(u8, 0xff) << self.bit_pos,
+        };
+        if ((current & current_mask) != 0) return false;
+        for (self.data[self.byte_pos + 1 ..]) |byte| {
+            if (byte != 0) return false;
+        }
+        return true;
+    }
+
     fn readMsb(self: *BitReader, width: u4) u16 {
         var result: u16 = 0;
         var needed: u4 = width;
@@ -296,7 +333,15 @@ const CountSink = struct {
 /// their sink — there is no second LZW implementation.
 ///
 /// complexity: O(n) in the decoded byte count.
-fn decodeGeneric(comptime SinkT: type, sink: *SinkT, profile: Profile, src: []const u8) DecodeError!Report {
+const EndPolicy = enum { require_end, allow_clean_eof };
+
+fn decodeGeneric(
+    comptime SinkT: type,
+    sink: *SinkT,
+    profile: Profile,
+    src: []const u8,
+    end_policy: EndPolicy,
+) DecodeError!CompatibilityReport {
     const clear = profile.clear_code;
     const end = profile.end_code;
     const first = profile.first_code;
@@ -323,7 +368,16 @@ fn decodeGeneric(comptime SinkT: type, sink: *SinkT, profile: Profile, src: []co
         // was never read, which is incompleteness, not success. This holds
         // even for the count-only path when the count already equals the
         // expected length: only the terminator proves complete input.
-        const code = reader.readCode(code_width) orelse return DecodeError.IncompleteSource;
+        const code = reader.readCode(code_width) orelse {
+            if (end_policy == .allow_clean_eof and reader.remainingBitsAreZero()) {
+                try sink.finish(di);
+                return .{
+                    .report = .{ .decoded_len = di, .bits_consumed = bits_consumed },
+                    .end_status = .clean_eof_without_end,
+                };
+            }
+            return DecodeError.IncompleteSource;
+        };
         bits_consumed += code_width;
 
         if (code == clear) {
@@ -370,7 +424,10 @@ fn decodeGeneric(comptime SinkT: type, sink: *SinkT, profile: Profile, src: []co
     }
 
     try sink.finish(di);
-    return .{ .decoded_len = di, .bits_consumed = bits_consumed };
+    return .{
+        .report = .{ .decoded_len = di, .bits_consumed = bits_consumed },
+        .end_status = .end_code,
+    };
 }
 
 /// Decode an LZW code stream under `profile` from `src` into the
@@ -378,7 +435,7 @@ fn decodeGeneric(comptime SinkT: type, sink: *SinkT, profile: Profile, src: []co
 /// `DecodedLengthMismatch` (that is the count-only path's error).
 pub fn decode(profile: Profile, src: []const u8, dest: []u8) DecodeError!Report {
     var sink = BufferSink{ .dest = dest };
-    return decodeGeneric(BufferSink, &sink, profile, src);
+    return (try decodeGeneric(BufferSink, &sink, profile, src, .require_end)).report;
 }
 
 /// Count-only exact-extent decode: run the full LZW state machine but only
@@ -396,7 +453,20 @@ pub fn decode(profile: Profile, src: []const u8, dest: []u8) DecodeError!Report 
 /// `DestTooSmall`.
 pub fn decodeExactExtent(profile: Profile, src: []const u8, expected_len: usize) DecodeError!Report {
     var sink = CountSink{ .expected_len = expected_len };
-    return decodeGeneric(CountSink, &sink, profile, src);
+    return (try decodeGeneric(CountSink, &sink, profile, src, .require_end)).report;
+}
+
+/// Count decoded bytes through the shared state machine and tolerate a missing
+/// end code only at clean zero-padded physical EOF and the exact caller-supplied
+/// extent. This exists for container adapters with an explicit legacy warning
+/// policy; strict callers should keep using `decodeExactExtent`.
+pub fn decodeExactExtentAllowMissingEnd(
+    profile: Profile,
+    src: []const u8,
+    expected_len: usize,
+) DecodeError!CompatibilityReport {
+    var sink = CountSink{ .expected_len = expected_len };
+    return decodeGeneric(CountSink, &sink, profile, src, .allow_clean_eof);
 }
 
 /// Emit the string for `code` into `dest` at `pos`, bounds-checked before
