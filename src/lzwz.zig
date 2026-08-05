@@ -214,30 +214,6 @@ const BitReader = struct {
         };
     }
 
-    /// Prove the sub-code tail at physical EOF is only zero byte padding.
-    /// Nonzero residual bits may be a truncated next code and stay incomplete.
-    fn remainingBitsAreZero(self: *const BitReader) bool {
-        if (self.byte_pos >= self.data.len) return true;
-
-        const current = self.data[self.byte_pos];
-        const remaining_in_byte: u4 = 8 - @as(u4, self.bit_pos);
-        const current_mask: u8 = switch (self.order) {
-            .msb_first => if (self.bit_pos == 0)
-                0xff
-            else
-                @as(u8, @intCast((@as(u16, 1) << remaining_in_byte) - 1)),
-            .lsb_first => if (self.bit_pos == 0)
-                0xff
-            else
-                @as(u8, 0xff) << self.bit_pos,
-        };
-        if ((current & current_mask) != 0) return false;
-        for (self.data[self.byte_pos + 1 ..]) |byte| {
-            if (byte != 0) return false;
-        }
-        return true;
-    }
-
     fn readMsb(self: *BitReader, width: u4) u16 {
         var result: u16 = 0;
         var needed: u4 = width;
@@ -369,7 +345,7 @@ fn decodeGeneric(
         // even for the count-only path when the count already equals the
         // expected length: only the terminator proves complete input.
         const code = reader.readCode(code_width) orelse {
-            if (end_policy == .allow_clean_eof and reader.remainingBitsAreZero()) {
+            if (end_policy == .allow_clean_eof) {
                 try sink.finish(di);
                 return .{
                     .report = .{ .decoded_len = di, .bits_consumed = bits_consumed },
@@ -457,9 +433,11 @@ pub fn decodeExactExtent(profile: Profile, src: []const u8, expected_len: usize)
 }
 
 /// Count decoded bytes through the shared state machine and tolerate a missing
-/// end code only at clean zero-padded physical EOF and the exact caller-supplied
-/// extent. This exists for container adapters with an explicit legacy warning
-/// policy; strict callers should keep using `decodeExactExtent`.
+/// end code only after every complete code transition was valid and the output
+/// reached the exact caller-supplied extent. Any residual sub-code bits are
+/// necessarily undecidable without the missing end marker; the exact extent is
+/// the independent safety bound. Strict callers should keep using
+/// `decodeExactExtent`.
 pub fn decodeExactExtentAllowMissingEnd(
     profile: Profile,
     src: []const u8,

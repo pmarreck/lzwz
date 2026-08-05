@@ -14,8 +14,8 @@ maintained_by: agent
 
 - [x] `decodeExactExtentAllowMissingEnd`: one shared state machine now reports
       explicit EOD versus clean zero-padded physical EOF at an exact decoded
-      extent. Classifier tests reject short, overlong, invalid-forward-code,
-      and dirty partial-code members; strict APIs remain strict. Required by
+      extent. Classifier tests reject short, overlong, and invalid-forward-code
+      members; strict APIs remain strict. Required by
       tiffz warning 14. Completed 2026-08-05 01:47 EDT.
 
 - [x] `decodeExactExtent` (count-only exact-extent, v0.2.0): runs the SAME

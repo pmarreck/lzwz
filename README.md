@@ -95,10 +95,12 @@ input. It never returns `DestTooSmall`.
 
 Container adapters with an explicit legacy-compatibility policy may instead
 call `decodeExactExtentAllowMissingEnd`. It accepts a missing terminator only
-when the decoded count is exact and the sub-code tail at physical EOF contains
-zero padding bits. The returned `EndStatus` distinguishes an explicit end code
-from `clean_eof_without_end`; short, overlong, malformed, and nonzero partial
-code inputs remain errors. The strict APIs above are unchanged.
+when every complete code transition is valid and the decoded count is exact.
+The returned `EndStatus` distinguishes an explicit end code from
+`clean_eof_without_end`; short, overlong, and malformed inputs remain errors.
+Residual sub-code bits cannot be classified without the missing end marker, so
+the container's independently derived exact extent is the safety bound. The
+strict APIs above are unchanged.
 
 ## Build & test
 

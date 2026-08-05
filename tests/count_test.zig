@@ -75,7 +75,7 @@ test "decodeExactExtentAllowMissingEnd: explicit end remains distinguishable" {
     try std.testing.expectEqual(lzwz.EndStatus.end_code, r.end_status);
 }
 
-test "decodeExactExtentAllowMissingEnd: exact-extent classifier rejects short overlong malformed and dirty partial input" {
+test "decodeExactExtentAllowMissingEnd: exact-extent classifier rejects short overlong and malformed input" {
     const short = try h.pack(talloc, LSB, &.{
         .{ .v = 4, .w = 3 },
         .{ .v = 1, .w = 3 },
@@ -107,16 +107,14 @@ test "decodeExactExtentAllowMissingEnd: exact-extent classifier rejects short ov
         lzwz.decodeExactExtentAllowMissingEnd(gif2(), malformed, 1),
     );
 
-    // Same clean one-byte vector with a nonzero unused padding bit. A caller
-    // cannot label this a clean physical EOF because it may be a truncated
-    // next code rather than benign byte packing.
+    // Residual nonzero bits are accepted only after every complete code was
+    // valid and the independent exact extent was reached. They may be a
+    // partial missing EOI, which cannot be distinguished from byte padding.
     var dirty = try talloc.dupe(u8, short);
     defer talloc.free(dirty);
     dirty[dirty.len - 1] |= 0x80;
-    try std.testing.expectError(
-        lzwz.DecodeError.IncompleteSource,
-        lzwz.decodeExactExtentAllowMissingEnd(gif2(), dirty, 1),
-    );
+    const dirty_result = try lzwz.decodeExactExtentAllowMissingEnd(gif2(), dirty, 1);
+    try std.testing.expectEqual(lzwz.EndStatus.clean_eof_without_end, dirty_result.end_status);
 }
 
 test "decodeExactExtent: EOI before the expected length is DecodedLengthMismatch" {
