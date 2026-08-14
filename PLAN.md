@@ -8,14 +8,16 @@ maintained_by: agent
 
 ## In progress
 
-- [ ] Run `./test` and `./build`, commit and push `yolo`, verify the exact remote
-      SHA and Mechatron Prime result, then send the SHA/version/hash and migration
-      contract to the `tiffz` and Validate sibling sessions via LLMsend.
-      Curiosity poke: durable inbox delivery is authoritative; do not claim the
-      recipients have read it until they acknowledge it.
+- [ ] (none — lzwz 0.3.0 pins are delivered; sibling acknowledgment and repins
+      remain external)
 
 ## Completed
 
+- [x] Ran `./test`, `./build`, and both Mechatron target derivations; published
+      lzwz 0.3.0, verified `origin/yolo`, observed exact-commit Mechatron success
+      in 34 seconds, and delivered durable pin/contract notes to `tiffz` and
+      Validate. Recipient acknowledgment has not yet been claimed. Completed
+      2026-08-14 13:57 EDT.
 - [x] Documented the container-scoped `decodeExactExtentAllowMissingEnd`
       contract in `ORACLE.md`; independent exact extent, valid complete code
       transitions, and explicit warning status bound the exception while strict
