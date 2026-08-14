@@ -8,10 +8,25 @@ maintained_by: agent
 
 ## In progress
 
-- [ ] (none — awaiting migration by the coordinating agent)
+- [ ] Run `./test` and `./build`, commit and push `yolo`, verify the exact remote
+      SHA and Mechatron Prime result, then send the SHA/version/hash and migration
+      contract to the `tiffz` and Validate sibling sessions via LLMsend.
+      Curiosity poke: durable inbox delivery is authoritative; do not claim the
+      recipients have read it until they acknowledge it.
 
 ## Completed
 
+- [x] Documented the container-scoped `decodeExactExtentAllowMissingEnd`
+      contract in `ORACLE.md`; independent exact extent, valid complete code
+      transitions, and explicit warning status bound the exception while strict
+      APIs remain strict. Completed 2026-08-14 13:55 EDT.
+- [x] Removed the stale hard-coded test count and advanced the public package
+      version to 0.3.0 in both Zig and Nix metadata. Completed 2026-08-14 13:55
+      EDT.
+- [x] Replaced `eachDefaultSystem` with the supported Nix host set, added the
+      exact-commit Mechatron Prime build/test manifest and canonical badge, and
+      verified whole-flake evaluation plus both targets. Completed 2026-08-14
+      13:55 EDT.
 - [x] `decodeExactExtentAllowMissingEnd`: one shared state machine now reports
       explicit EOD versus clean zero-padded physical EOF at an exact decoded
       extent. Classifier tests reject short, overlong, and invalid-forward-code

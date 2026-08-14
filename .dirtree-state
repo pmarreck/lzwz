@@ -1,6 +1,7 @@
 # Dirtree: Stateful directory trees in the CLI for humans and LLMs. https://github.com/pmarreck/dirtree
 ver=1.2
 annotate=[
+	.mechatron-prime/targets = Exact-commit Mechatron Prime CI targets: x86_64-linux library build plus full test derivation
 	build.zig = ReleaseFast-default build: lzwz static lib + public module + test step over tests/*.zig
 	flake.nix = Zig 0.16 (zig-overlay) pure-library flake: packages.default (static lib) + checks.build/test, no deps
 	src/lzwz.zig = Shared strict LZW state machine plus exact-extent clean-EOF compatibility reporting

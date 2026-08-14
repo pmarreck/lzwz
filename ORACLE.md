@@ -88,6 +88,31 @@ Contract:
   count already equals `expected_len`** — only a required terminator proves
   complete LZW input.
 
+## Container-scoped missing-end compatibility
+
+Some containers have a legacy warning policy for members whose independently
+derived decoded extent is exact but whose end code is absent. Such adapters may
+call `decodeExactExtentAllowMissingEnd`; the strict `decode` and
+`decodeExactExtent` contracts above remain unchanged.
+
+This compatibility entry point runs the same decoder state machine and returns
+an `EndStatus` that distinguishes an explicit end code from
+`clean_eof_without_end`. Acceptance requires all of these conditions:
+
+1. The caller supplies an exact expected length derived independently from the
+   container geometry or equivalent trusted metadata.
+2. Decoded output reaches that length exactly. Short and overlong output are
+   `DecodedLengthMismatch`.
+3. Every complete code transition is valid. Invalid forward references and
+   invalid KwKwK states remain `MalformedCode`.
+4. Physical EOF occurs cleanly between complete codes. A partial final code
+   remains `IncompleteSource`.
+
+The missing end marker prevents classification of residual sub-code bits as
+padding. The independently derived exact extent is therefore the safety bound,
+and the adapter must preserve the returned missing-end status as an explicit
+compatibility warning rather than silently reporting a strict success.
+
 ## Required red-to-green tests
 
 Before implementation, add a test for each profile that contains valid data

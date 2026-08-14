@@ -11,13 +11,17 @@
   };
 
   outputs = { self, nixpkgs, flake-utils, zig-overlay }:
-    flake-utils.lib.eachDefaultSystem (system:
+    flake-utils.lib.eachSystem [
+      "x86_64-linux"
+      "aarch64-linux"
+      "aarch64-darwin"
+    ] (system:
       let
         pkgs = nixpkgs.legacyPackages.${system};
         zig = zig-overlay.packages.${system}."0.16.0";
         isDarwin = pkgs.stdenv.isDarwin;
         pname = "lzwz";
-        version = "0.1.0";
+        version = "0.3.0";
 
         # lzwz has NO Zig dependencies (pure, self-contained), so there is
         # no fixed-output dep derivation to stage — `zig build` never
@@ -47,7 +51,7 @@
           dontFixup = true;
         };
 
-        # Garnix / mechatron-prime evaluate these. `build` compiles the
+        # Mechatron Prime evaluates these. `build` compiles the
         # library; `test` RUNS the full Zig unit suite.
         checks = {
           build = self.packages.${system}.default;
