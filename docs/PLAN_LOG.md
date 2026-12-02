@@ -17,3 +17,4 @@ Completed items retired from `PLAN.md`, preserved with their original section pa
 
 - [x] [Recently completed] `tiffz` imports `lzwz`, validates TIFF geometry, preserves warning 14, and pins lzwz 0.3.0 at tiffz commit `388dee45` (evidence: docs/plan_context/migration-evidence.md; done 2026-12-02 17:58 EST).
 - [x] [Recently completed] Validate routes TIFF, PDF, and GIF through the shared core and removed its private decoders at Validate commit `924075817` (evidence: docs/plan_context/migration-evidence.md; done 2026-12-02 17:58 EST).
+- [x] [Recently completed] Reconciled Validate commit `0277abb73` signed Bali measurements with current mutation vocabulary: the July dense `shotgun` result remains historical and corresponds to today’s `nuke` operator (evidence: docs/plan_context/migration-evidence.md; done 2026-12-02 17:58 EST).

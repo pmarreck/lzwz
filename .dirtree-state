@@ -5,7 +5,7 @@ annotate=[
 	bench/decode.zig = ReleaseFast decoder benchmark adapter with real-fixture SHA oracle and CPU/wall samples
 	bench/fixtures = Independent Sparkpost PDF LZW stream and qpdf provenance for benchmark correctness
 	bm = Build pinned benchmark and performance engine, then run fresh external-history measurement
-	build.zig = ReleaseFast-default library plus named test executables and separate benchmark adapter step
+	build.zig = ReleaseFast-default library plus real-format/unit test executables and separate benchmark adapter step
 	docs/PLAN_LOG.md = Retired completed PLAN history with original wording and section provenance
 	docs/plan_context = Evidence and acceptance context linked from concise PLAN items
 	flake.nix = Zig 0.16 canonical packages, pinned performance engine, benchmark package, and exact-output checks
@@ -15,8 +15,10 @@ annotate=[
 	tests/cli/profiling-config = Parse profiling.json with the pinned engine against isolated disposable history
 	tests/core_test.zig = Profile-agnostic proofs: KwKwK, forward-ref/KwKwK malformed, dest exhaustion w/ guard bytes, Report accounting, partial-final-code
 	tests/count_test.zig = Count-only exact-extent (decodeExactExtent) proofs: exact len success, missing-EOI IncompleteSource-at-count, EOI-before/exceeds len DecodedLengthMismatch, differential vs decode()
+	tests/fixtures/real = Compact extracted LZW streams with complete source, tool, hash, and license provenance
 	tests/gif_test.zig = GIF min_code_size=2 vectors: minimal valid, missing-EOI IncompleteSource, KwKwK, 3->4 bit late boundary
 	tests/helpers.zig = Independent LZW code packer (MSB/LSB) for known-answer tests — separate from the decoder under test
 	tests/pdf_test.zig = PDF LZWDecode EarlyChange 0/1 vectors incl. missing-EOD + real Sparkpost SMask stream (qpdf SHA-256 oracle)
+	tests/real_format_test.zig = Real libtiff TIFF 6.0 and giflib GIF decoded-byte SHA oracle tests
 	tests/tiff_test.zig = TIFF 6.0 (early) + legacy (late) vectors incl. missing-EOD IncompleteSource + width-growth boundary crossings
 ]

@@ -69,6 +69,7 @@ pub fn build(b: *std.Build) void {
         .{ .name = "lzwz-pdf-test", .path = "tests/pdf_test.zig" },
         .{ .name = "lzwz-gif-test", .path = "tests/gif_test.zig" },
         .{ .name = "lzwz-count-test", .path = "tests/count_test.zig" },
+        .{ .name = "lzwz-real-format-test", .path = "tests/real_format_test.zig" },
         .{ .name = "lzwz-benchmark-test", .path = "bench/decode.zig" },
     };
     for (test_files) |tf| {
