@@ -108,14 +108,16 @@ strict APIs above are unchanged.
 
 ```sh
 ./test          # run the complete Zig unit suite
-./build         # ReleaseFast static library -> zig-out/lib/liblzwz.a
+./build         # ReleaseFast static library -> .nix-out/build/lib/liblzwz.a
+./build --debug # Debug static library -> .nix-out/build-debug/lib/liblzwz.a
 nix build       # sandboxed library artifact -> result/lib/liblzwz.a
 nix build .#checks.<system>.test   # sandboxed CI test derivation
 ```
 
 Requires Zig 0.16.0 (pinned via `flake.nix` + zig-overlay). No Zig
-dependencies — `zig build` never touches the network, which keeps this a
-clean source for downstream Nix fixed-output dependencies.
+dependencies. The wrappers build through Nix, and the underlying `zig build`
+never touches the network, which keeps this a clean source for downstream Nix
+fixed-output dependencies.
 
 ## Consuming from another Zig project (Nix fixed-output)
 

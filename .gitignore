@@ -7,6 +7,7 @@ zig-pkg/
 # Nix build results
 result
 result-*
+.nix-out/
 
 # Tool indexes and live agent mail
 .codescan/

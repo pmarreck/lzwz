@@ -29,9 +29,14 @@ pub fn build(b: *std.Build) void {
 
     // --- Tests ---
     const test_step = b.step("test", "Run all lzwz unit tests");
+    const test_binaries_step = b.step(
+        "test-binaries",
+        "Install all lzwz unit-test executables without running them",
+    );
 
     // Root-module inline tests (refAllDecls sanity).
     const root_tests = b.addTest(.{
+        .name = "lzwz-root-test",
         .root_module = b.createModule(.{
             .root_source_file = b.path("src/lzwz.zig"),
             .target = target,
@@ -39,23 +44,25 @@ pub fn build(b: *std.Build) void {
         }),
     });
     test_step.dependOn(&b.addRunArtifact(root_tests).step);
+    test_binaries_step.dependOn(&b.addInstallArtifact(root_tests, .{}).step);
 
     // Profile/behavior test files, each importing the public "lzwz" module.
-    const test_files = [_][]const u8{
-        "tests/core_test.zig",
-        "tests/tiff_test.zig",
-        "tests/pdf_test.zig",
-        "tests/gif_test.zig",
-        "tests/count_test.zig",
+    const test_files = [_]struct { name: []const u8, path: []const u8 }{
+        .{ .name = "lzwz-core-test", .path = "tests/core_test.zig" },
+        .{ .name = "lzwz-tiff-test", .path = "tests/tiff_test.zig" },
+        .{ .name = "lzwz-pdf-test", .path = "tests/pdf_test.zig" },
+        .{ .name = "lzwz-gif-test", .path = "tests/gif_test.zig" },
+        .{ .name = "lzwz-count-test", .path = "tests/count_test.zig" },
     };
     for (test_files) |tf| {
         const tmod = b.createModule(.{
-            .root_source_file = b.path(tf),
+            .root_source_file = b.path(tf.path),
             .target = target,
             .optimize = optimize,
         });
         tmod.addImport("lzwz", lzwz_mod);
-        const t = b.addTest(.{ .root_module = tmod });
+        const t = b.addTest(.{ .name = tf.name, .root_module = tmod });
         test_step.dependOn(&b.addRunArtifact(t).step);
+        test_binaries_step.dependOn(&b.addInstallArtifact(t, .{}).step);
     }
 }

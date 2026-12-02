@@ -1,0 +1,103 @@
+#!/usr/bin/env bash
+set -u
+
+failures=0
+workspace="$(mktemp -d "${TMPDIR:?}/lzwz-entrypoints.XXXXXX")" || exit 1
+cleanup_log="${TMPDIR}/lzwz-test-cleanup.log"
+touch "$cleanup_log"
+chmod 600 "$cleanup_log"
+
+cleanup() {
+	printf 'cleanup target=%s\n' "$workspace" >> "$cleanup_log"
+	case "$workspace" in
+		"$TMPDIR"/lzwz-entrypoints.*) rm -rf -- "$workspace" ;;
+		*) printf 'refusing unsafe cleanup target: %s\n' "$workspace" >&2 ;;
+	esac
+}
+trap cleanup EXIT
+
+pass() {
+	printf 'ok - %s\n' "$1"
+}
+
+fail() {
+	printf 'not ok - %s\n' "$1" >&2
+	failures=$((failures + 1))
+}
+
+assert_contains() {
+	local description="$1"
+	local expected="$2"
+	if rg -F -x -- "$expected" "$NIX_CALLS" >/dev/null; then
+		pass "$description"
+	else
+		fail "$description"
+	fi
+}
+
+mkdir -p "$workspace/bin"
+cp build test "$workspace/"
+chmod +x "$workspace/build" "$workspace/test"
+
+export NIX_CALLS="$workspace/nix-calls"
+export TEST_RUNS="$workspace/test-runs"
+: > "$NIX_CALLS"
+: > "$TEST_RUNS"
+
+bash_path="$(command -v bash)"
+printf '#!%s\n' "$bash_path" > "$workspace/bin/nix"
+cat >> "$workspace/bin/nix" <<'STUB'
+set -u
+printf '%s\n' "$*" >> "$NIX_CALLS"
+
+case " $* " in
+	*' .#test-executables '*)
+		out_link=''
+		previous=''
+		for arg in "$@"; do
+			if [ "$previous" = '--out-link' ]; then out_link="$arg"; fi
+			previous="$arg"
+		done
+		mkdir -p "$out_link/bin"
+		bash_path="$(command -v bash)"
+		for name in lzwz-root-test lzwz-core-test; do
+			printf '#!%s\nprintf '\''%%s\\n'\'' "${0##*/}" >> "$TEST_RUNS"\n' \
+				"$bash_path" > "$out_link/bin/$name"
+			chmod +x "$out_link/bin/$name"
+		done
+		;;
+esac
+STUB
+chmod +x "$workspace/bin/nix"
+
+PATH="$workspace/bin:$PATH" bash "$workspace/build" >/dev/null 2>&1
+if [ "$?" -eq 0 ]; then
+	assert_contains 'build selects the canonical optimized Nix package' 'build .#default --out-link .nix-out/build'
+else
+	fail 'build succeeds through the Nix stub'
+fi
+
+PATH="$workspace/bin:$PATH" bash "$workspace/build" --debug >/dev/null 2>&1
+if [ "$?" -eq 0 ]; then
+	assert_contains 'build --debug selects the canonical debug Nix package' 'build .#debug --out-link .nix-out/build-debug'
+else
+	fail 'build --debug succeeds through the Nix stub'
+fi
+
+(
+	cd "$workspace" || exit 1
+	PATH="$workspace/bin:$PATH" bash ./test >/dev/null 2>&1
+)
+if [ "$?" -eq 0 ]; then
+	assert_contains 'test prepares exact executables through Nix' 'build .#test-executables --out-link .nix-out/test-executables'
+else
+	fail 'test succeeds through the Nix stub'
+fi
+
+if [ "$(wc -l < "$TEST_RUNS")" -eq 2 ]; then
+	pass 'test freshly executes every prepared test binary'
+else
+	fail 'test freshly executes every prepared test binary'
+fi
+
+exit "$failures"

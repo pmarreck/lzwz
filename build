@@ -1,21 +1,27 @@
 #!/usr/bin/env bash
-# Build the lzwz static library. ReleaseFast by default; pass --debug for
-# a Debug build, or --test to run the unit suite instead.
+# Build the canonical Nix package. ReleaseFast by default; pass --debug for
+# a Debug package, or --test to freshly execute the complete test suite.
 set -u
 cd "$(dirname "$0")"
 
-mode=ReleaseFast
+package=default
+out_link=.nix-out/build
 run_tests=0
 passthrough=()
 for arg in "$@"; do
 	case "$arg" in
-		--debug) mode=Debug ;;
+		--debug)
+			package=debug
+			out_link=.nix-out/build-debug
+			;;
 		--test) run_tests=1 ;;
 		*) passthrough+=("$arg") ;;
 	esac
 done
 
 if [ "$run_tests" -eq 1 ]; then
-	exec nix develop -c zig build test "${passthrough[@]}"
+	exec ./test "${passthrough[@]}"
 fi
-exec nix develop -c zig build -Doptimize="$mode" "${passthrough[@]}"
+
+mkdir -p .nix-out
+exec nix build ".#$package" --out-link "$out_link" "${passthrough[@]}"

@@ -29,14 +29,8 @@
         # source for downstream Nix fixed-output consumers (tiffz, Validate).
         commonNativeInputs = [ zig ]
           ++ pkgs.lib.optionals isDarwin [ pkgs.darwin.cctools pkgs.apple-sdk ];
-      in
-      {
-        devShells.default = pkgs.mkShell {
-          buildInputs = [ zig pkgs.hyperfine pkgs.ripgrep pkgs.fd ];
-        };
 
-        # Static library artifact (the public API is the "lzwz" Zig module).
-        packages.default = pkgs.stdenv.mkDerivation {
+        buildPackage = optimize: pkgs.stdenv.mkDerivation {
           inherit pname version;
           src = self;
           nativeBuildInputs = commonNativeInputs;
@@ -45,10 +39,37 @@
             export HOME="$TMPDIR"
             export ZIG_GLOBAL_CACHE_DIR=$TMPDIR/zig-cache
             mkdir -p $ZIG_GLOBAL_CACHE_DIR
-            zig build --prefix $out -Doptimize=ReleaseFast
+            zig build --prefix $out -Doptimize=${optimize}
           '';
           dontInstall = true;
           dontFixup = true;
+        };
+
+        testExecutables = pkgs.stdenv.mkDerivation {
+          name = "${pname}-test-executables-${version}";
+          src = self;
+          nativeBuildInputs = commonNativeInputs;
+          dontConfigure = true;
+          buildPhase = ''
+            export HOME="$TMPDIR"
+            export ZIG_GLOBAL_CACHE_DIR=$TMPDIR/zig-cache
+            mkdir -p $ZIG_GLOBAL_CACHE_DIR
+            zig build test-binaries --prefix $out -Doptimize=ReleaseSafe
+          '';
+          dontInstall = true;
+          dontFixup = true;
+        };
+      in
+      {
+        devShells.default = pkgs.mkShell {
+          buildInputs = [ zig pkgs.hyperfine pkgs.ripgrep pkgs.fd ];
+        };
+
+        # Static library artifacts (the public API is the "lzwz" Zig module).
+        packages = {
+          default = buildPackage "ReleaseFast";
+          debug = buildPackage "Debug";
+          test-executables = testExecutables;
         };
 
         # Mechatron Prime evaluates these. `build` compiles the
@@ -58,14 +79,23 @@
           test = pkgs.stdenv.mkDerivation {
             name = "${pname}-test";
             src = self;
-            nativeBuildInputs = commonNativeInputs;
+            nativeBuildInputs = [ pkgs.bash pkgs.coreutils pkgs.findutils pkgs.ripgrep ];
             dontConfigure = true;
             buildPhase = ''
-              export HOME="$TMPDIR"
-              export ZIG_GLOBAL_CACHE_DIR=$TMPDIR/zig-cache
-              mkdir -p $ZIG_GLOBAL_CACHE_DIR
               export TERM=dumb
-              timeout 600 zig build test || { echo "Tests failed or timed out"; exit 1; }
+              test_count=0
+              for test_bin in ${testExecutables}/bin/*; do
+                test -x "$test_bin"
+                "$test_bin"
+                test_count=$((test_count + 1))
+              done
+              test "$test_count" -gt 0
+
+              for cli_test in tests/cli/*; do
+                if test -f "$cli_test" && test -x "$cli_test"; then
+                  bash "$cli_test"
+                fi
+              done
             '';
             installPhase = ''
               mkdir -p $out

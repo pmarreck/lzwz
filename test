@@ -1,8 +1,34 @@
 #!/usr/bin/env bash
-# Run the entire lzwz unit suite. Accumulates nothing extra — the Zig
-# test runner already aggregates failures and returns a nonzero exit code.
-# Uses the dev-shell Zig for fast iteration; CI runs the equivalent
-# `nix build .#checks.<system>.test` sandboxed derivation.
+# Build exact test executables through Nix, then execute each locally so a
+# cached derivation can never masquerade as a fresh test run.
 set -u
 cd "$(dirname "$0")"
-exec nix develop -c zig build test "$@"
+
+mkdir -p .nix-out
+if ! nix build .#test-executables --out-link .nix-out/test-executables "$@"; then
+	exit 1
+fi
+
+failures=0
+test_count=0
+while IFS= read -r -d '' test_bin; do
+	test_count=$((test_count + 1))
+	if ! "$test_bin"; then
+		failures=$((failures + 1))
+	fi
+done < <(find .nix-out/test-executables/bin -maxdepth 1 -type f -perm -0100 -print0 | sort -z)
+
+if [ "$test_count" -eq 0 ]; then
+	printf 'no Nix-built test executables found\n' >&2
+	failures=$((failures + 1))
+fi
+
+if [ -d tests/cli ]; then
+	while IFS= read -r -d '' cli_test; do
+		if ! "$cli_test"; then
+			failures=$((failures + 1))
+		fi
+	done < <(find tests/cli -maxdepth 1 -type f -perm -0100 -print0 | sort -z)
+fi
+
+exit "$failures"
