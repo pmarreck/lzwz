@@ -27,6 +27,22 @@ pub fn build(b: *std.Build) void {
     });
     b.installArtifact(lib);
 
+    const benchmark_mod = b.createModule(.{
+        .root_source_file = b.path("bench/decode.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    benchmark_mod.addImport("lzwz", lzwz_mod);
+    const benchmark = b.addExecutable(.{
+        .name = "lzwz-benchmark",
+        .root_module = benchmark_mod,
+    });
+    const benchmark_step = b.step(
+        "benchmark",
+        "Install the decoder benchmark adapter",
+    );
+    benchmark_step.dependOn(&b.addInstallArtifact(benchmark, .{}).step);
+
     // --- Tests ---
     const test_step = b.step("test", "Run all lzwz unit tests");
     const test_binaries_step = b.step(
@@ -53,6 +69,7 @@ pub fn build(b: *std.Build) void {
         .{ .name = "lzwz-pdf-test", .path = "tests/pdf_test.zig" },
         .{ .name = "lzwz-gif-test", .path = "tests/gif_test.zig" },
         .{ .name = "lzwz-count-test", .path = "tests/count_test.zig" },
+        .{ .name = "lzwz-benchmark-test", .path = "bench/decode.zig" },
     };
     for (test_files) |tf| {
         const tmod = b.createModule(.{

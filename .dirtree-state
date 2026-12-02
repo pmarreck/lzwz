@@ -2,12 +2,17 @@
 ver=1.2
 annotate=[
 	.mechatron-prime/targets = Exact-commit Mechatron Prime CI targets: x86_64-linux library build plus full test derivation
-	build.zig = ReleaseFast-default build: lzwz static lib/public module plus named installable test executables
+	bench/decode.zig = ReleaseFast decoder benchmark adapter with real-fixture SHA oracle and CPU/wall samples
+	bench/fixtures = Independent Sparkpost PDF LZW stream and qpdf provenance for benchmark correctness
+	bm = Build pinned benchmark and performance engine, then run fresh external-history measurement
+	build.zig = ReleaseFast-default library plus named test executables and separate benchmark adapter step
 	docs/PLAN_LOG.md = Retired completed PLAN history with original wording and section provenance
 	docs/plan_context = Evidence and acceptance context linked from concise PLAN items
-	flake.nix = Zig 0.16 canonical library/debug/test-executable packages plus exact-output test check
+	flake.nix = Zig 0.16 canonical packages, pinned performance engine, benchmark package, and exact-output checks
+	profiling.json = One-core and 12-core exact-work, CPU-scaling, and fixed CPU/wall performance cases
 	src/lzwz.zig = Shared strict LZW state machine plus exact-extent clean-EOF compatibility reporting
 	tests/cli/build-entrypoints = Contract test for canonical Nix build/test wrapper selection and fresh test execution
+	tests/cli/profiling-config = Parse profiling.json with the pinned engine against isolated disposable history
 	tests/core_test.zig = Profile-agnostic proofs: KwKwK, forward-ref/KwKwK malformed, dest exhaustion w/ guard bytes, Report accounting, partial-final-code
 	tests/count_test.zig = Count-only exact-extent (decodeExactExtent) proofs: exact len success, missing-EOI IncompleteSource-at-count, EOI-before/exceeds len DecodedLengthMismatch, differential vs decode()
 	tests/gif_test.zig = GIF min_code_size=2 vectors: minimal valid, missing-EOI IncompleteSource, KwKwK, 3->4 bit late boundary

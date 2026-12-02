@@ -8,9 +8,10 @@
       url = "github:mitchellh/zig-overlay";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    performance-profiling.url = "github:pmarreck/performance_profiling/ecf713b81a74a51f76719bf9debc44fe23a0b331";
   };
 
-  outputs = { self, nixpkgs, flake-utils, zig-overlay }:
+  outputs = { self, nixpkgs, flake-utils, zig-overlay, performance-profiling }:
     flake-utils.lib.eachSystem [
       "x86_64-linux"
       "aarch64-linux"
@@ -59,10 +60,31 @@
           dontInstall = true;
           dontFixup = true;
         };
+
+        benchmarkPackage = pkgs.stdenv.mkDerivation {
+          name = "${pname}-benchmark-${version}";
+          src = self;
+          nativeBuildInputs = commonNativeInputs;
+          dontConfigure = true;
+          buildPhase = ''
+            export HOME="$TMPDIR"
+            export ZIG_GLOBAL_CACHE_DIR=$TMPDIR/zig-cache
+            mkdir -p $ZIG_GLOBAL_CACHE_DIR
+            zig build benchmark --prefix $out -Doptimize=ReleaseFast
+          '';
+          dontInstall = true;
+          dontFixup = true;
+        };
       in
       {
         devShells.default = pkgs.mkShell {
-          buildInputs = [ zig pkgs.hyperfine pkgs.ripgrep pkgs.fd ];
+          buildInputs = [
+            zig
+            pkgs.hyperfine
+            pkgs.ripgrep
+            pkgs.fd
+            performance-profiling.packages.${system}.default
+          ];
         };
 
         # Static library artifacts (the public API is the "lzwz" Zig module).
@@ -70,6 +92,8 @@
           default = buildPackage "ReleaseFast";
           debug = buildPackage "Debug";
           test-executables = testExecutables;
+          benchmark = benchmarkPackage;
+          performance-profile = performance-profiling.packages.${system}.default;
         };
 
         # Mechatron Prime evaluates these. `build` compiles the
@@ -91,9 +115,12 @@
               done
               test "$test_count" -gt 0
 
+              ${benchmarkPackage}/bin/lzwz-benchmark --self-test
+
               for cli_test in tests/cli/*; do
                 if test -f "$cli_test" && test -x "$cli_test"; then
-                  bash "$cli_test"
+                  PERFORMANCE_PROFILE="${performance-profiling.packages.${system}.default}/bin/performance-profile" \
+                    bash "$cli_test"
                 fi
               done
             '';
@@ -103,6 +130,7 @@
             '';
             dontFixup = true;
           };
+          benchmark = benchmarkPackage;
         };
       });
 }

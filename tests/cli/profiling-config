@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Ask the pinned engine to parse the project configuration without measuring or
+# touching production history.
+set -u
+cd "$(dirname "$0")/../.." || exit 1
+
+engine="${PERFORMANCE_PROFILE:-.nix-out/performance-profile/bin/performance-profile}"
+workspace="$(mktemp -d "${TMPDIR:?}/lzwz-profiling-config.XXXXXX")" || exit 1
+cleanup_log="${TMPDIR}/lzwz-test-cleanup.log"
+printf 'cleanup target=%s\n' "$workspace" >> "$cleanup_log"
+
+cleanup() {
+	case "$workspace" in
+		"$TMPDIR"/lzwz-profiling-config.*) rm -rf -- "$workspace" ;;
+		*) printf 'refusing unsafe cleanup target: %s\n' "$workspace" >&2 ;;
+	esac
+}
+trap cleanup EXIT
+
+"$engine" history --config profiling.json --history-url "file://$workspace" >/dev/null

@@ -8,6 +8,12 @@ mkdir -p .nix-out
 if ! nix build .#test-executables --out-link .nix-out/test-executables "$@"; then
 	exit 1
 fi
+if ! nix build .#benchmark --out-link .nix-out/benchmark "$@"; then
+	exit 1
+fi
+if ! nix build .#performance-profile --out-link .nix-out/performance-profile "$@"; then
+	exit 1
+fi
 
 failures=0
 test_count=0
@@ -20,6 +26,10 @@ done < <(find .nix-out/test-executables/bin -maxdepth 1 -type f -perm -0100 -pri
 
 if [ "$test_count" -eq 0 ]; then
 	printf 'no Nix-built test executables found\n' >&2
+	failures=$((failures + 1))
+fi
+
+if ! .nix-out/benchmark/bin/lzwz-benchmark --self-test; then
 	failures=$((failures + 1))
 fi
 

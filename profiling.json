@@ -1,0 +1,14 @@
+{
+  "schema": "performance-project/v1",
+  "project": "lzwz",
+  "history_url": "file:///var/lib/performance-profiling",
+  "identity": {"runtime": "Zig-0.16.0", "build_mode": "ReleaseFast", "concurrency": 1},
+  "cases": [
+    {"cores": 1, "name": "decode_work_1c", "definition": "sparkpost-pdf-decoded-bytes-v1", "mode": "bm", "metric": "operations", "ready_marker": "performance-ready/v1", "command": [".nix-out/benchmark/bin/lzwz-benchmark", "{case}", "{sizes}", "{seed}"], "sizes": [16, 32, 64, 128], "bounds": [1.99, 2.01]},
+    {"cores": 12, "name": "decode_work_12c", "definition": "sparkpost-pdf-decoded-bytes-v1", "mode": "bm", "metric": "operations", "ready_marker": "performance-ready/v1", "command": [".nix-out/benchmark/bin/lzwz-benchmark", "{case}", "{sizes}", "{seed}"], "sizes": [16, 32, 64, 128], "bounds": [1.99, 2.01]},
+    {"cores": 1, "processes": 3, "name": "decode_fixed_cpu_1c", "definition": "sparkpost-pdf-fixed-cpu-v1", "mode": "bm", "metric": "cpu_ns", "comparison": "absolute", "ready_marker": "performance-ready/v1", "command": [".nix-out/benchmark/bin/lzwz-benchmark", "{case}", "{sizes}", "{seed}"], "sizes": [64], "bounds": [1, 10000000000]},
+    {"cores": 12, "processes": 3, "name": "decode_fixed_cpu_12c", "definition": "sparkpost-pdf-fixed-cpu-v1", "mode": "bm", "metric": "cpu_ns", "comparison": "absolute", "ready_marker": "performance-ready/v1", "command": [".nix-out/benchmark/bin/lzwz-benchmark", "{case}", "{sizes}", "{seed}"], "sizes": [64], "bounds": [1, 10000000000]},
+    {"cores": 1, "processes": 3, "name": "decode_fixed_wall_1c", "definition": "sparkpost-pdf-fixed-wall-v1", "mode": "bm", "metric": "wall_ns", "comparison": "absolute", "ready_marker": "performance-ready/v1", "command": [".nix-out/benchmark/bin/lzwz-benchmark", "{case}", "{sizes}", "{seed}"], "sizes": [64], "bounds": [1, 10000000000]},
+    {"cores": 12, "processes": 3, "name": "decode_fixed_wall_12c", "definition": "sparkpost-pdf-fixed-wall-v1", "mode": "bm", "metric": "wall_ns", "comparison": "absolute", "ready_marker": "performance-ready/v1", "command": [".nix-out/benchmark/bin/lzwz-benchmark", "{case}", "{sizes}", "{seed}"], "sizes": [64], "bounds": [1, 10000000000]}
+  ]
+}

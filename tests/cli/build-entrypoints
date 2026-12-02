@@ -36,13 +36,17 @@ assert_contains() {
 }
 
 mkdir -p "$workspace/bin"
-cp build test "$workspace/"
-chmod +x "$workspace/build" "$workspace/test"
+cp bm build test "$workspace/"
+chmod +x "$workspace/bm" "$workspace/build" "$workspace/test"
 
 export NIX_CALLS="$workspace/nix-calls"
 export TEST_RUNS="$workspace/test-runs"
+export BENCHMARK_RUNS="$workspace/benchmark-runs"
+export PROFILE_RUNS="$workspace/profile-runs"
 : > "$NIX_CALLS"
 : > "$TEST_RUNS"
+: > "$BENCHMARK_RUNS"
+: > "$PROFILE_RUNS"
 
 bash_path="$(command -v bash)"
 printf '#!%s\n' "$bash_path" > "$workspace/bin/nix"
@@ -65,6 +69,32 @@ case " $* " in
 				"$bash_path" > "$out_link/bin/$name"
 			chmod +x "$out_link/bin/$name"
 		done
+		;;
+	*' .#benchmark '*)
+		out_link=''
+		previous=''
+		for arg in "$@"; do
+			if [ "$previous" = '--out-link' ]; then out_link="$arg"; fi
+			previous="$arg"
+		done
+		mkdir -p "$out_link/bin"
+		bash_path="$(command -v bash)"
+		printf '#!%s\nprintf '\''%%s\\n'\'' "$*" >> "$BENCHMARK_RUNS"\n' \
+			"$bash_path" > "$out_link/bin/lzwz-benchmark"
+		chmod +x "$out_link/bin/lzwz-benchmark"
+		;;
+	*' .#performance-profile '*)
+		out_link=''
+		previous=''
+		for arg in "$@"; do
+			if [ "$previous" = '--out-link' ]; then out_link="$arg"; fi
+			previous="$arg"
+		done
+		mkdir -p "$out_link/bin"
+		bash_path="$(command -v bash)"
+		printf '#!%s\nprintf '\''%%s\\n'\'' "$*" >> "$PROFILE_RUNS"\n' \
+			"$bash_path" > "$out_link/bin/performance-profile"
+		chmod +x "$out_link/bin/performance-profile"
 		;;
 esac
 STUB
@@ -90,8 +120,33 @@ fi
 )
 if [ "$?" -eq 0 ]; then
 	assert_contains 'test prepares exact executables through Nix' 'build .#test-executables --out-link .nix-out/test-executables'
+	assert_contains 'test prepares the ReleaseFast benchmark through Nix' 'build .#benchmark --out-link .nix-out/benchmark'
+	assert_contains 'test prepares the pinned performance engine through Nix' 'build .#performance-profile --out-link .nix-out/performance-profile'
 else
 	fail 'test succeeds through the Nix stub'
+fi
+
+if rg -F -x -- '--self-test' "$BENCHMARK_RUNS" >/dev/null; then
+	pass 'test freshly verifies the ReleaseFast benchmark oracle'
+else
+	fail 'test freshly verifies the ReleaseFast benchmark oracle'
+fi
+
+(
+	cd "$workspace" || exit 1
+	PATH="$workspace/bin:$PATH" bash ./bm --case decode_fixed_cpu_1c --seed 15 >/dev/null 2>&1
+)
+if [ "$?" -eq 0 ]; then
+	assert_contains 'bm prepares the benchmark through Nix' 'build .#benchmark --out-link .nix-out/benchmark'
+	assert_contains 'bm prepares the pinned performance engine through Nix' 'build .#performance-profile --out-link .nix-out/performance-profile'
+else
+	fail 'bm succeeds through the Nix stub'
+fi
+
+if rg -F -x -- 'run --mode bm --case decode_fixed_cpu_1c --seed 15' "$PROFILE_RUNS" >/dev/null; then
+	pass 'bm forwards arguments to the shared performance engine'
+else
+	fail 'bm forwards arguments to the shared performance engine'
 fi
 
 if [ "$(wc -l < "$TEST_RUNS")" -eq 2 ]; then

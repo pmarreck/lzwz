@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Build the pinned ReleaseFast adapter and shared performance engine, then
+# perform a fresh measurement against external immutable history.
+set -u
+cd "$(dirname "$0")"
+
+mkdir -p .nix-out
+nix build .#benchmark --out-link .nix-out/benchmark || exit 1
+nix build .#performance-profile --out-link .nix-out/performance-profile || exit 1
+exec .nix-out/performance-profile/bin/performance-profile run --mode bm "$@"

@@ -119,6 +119,31 @@ dependencies. The wrappers build through Nix, and the underlying `zig build`
 never touches the network, which keeps this a clean source for downstream Nix
 fixed-output dependencies.
 
+## Performance gate
+
+`./bm` builds a pinned ReleaseFast Zig adapter and the shared
+`performance-profile` engine through Nix, then measures the independently
+verified real PDF fixture. It records exact decoded work plus CPU and wall time
+for separate one-core and 12-core cohorts. Measurement history must live outside
+the repository:
+
+```sh
+mkdir -p "$HOME/.local/state/performance-history"
+export PERFORMANCE_HISTORY_URL="file://$HOME/.local/state/performance-history"
+./bm --seed 15
+```
+
+A new cohort exits 3 as `UNBASELINED`; this is expected. Inspect the printed
+record and exact work shape before explicitly accepting its run ID:
+
+```sh
+.nix-out/performance-profile/bin/performance-profile history --config profiling.json
+.nix-out/performance-profile/bin/performance-profile accept --config profiling.json \
+  --run '<reviewed-run-id>' --reason 'Reviewed decoder work and scaling'
+```
+
+No build, test, or benchmark command approves a baseline automatically.
+
 ## Consuming from another Zig project (Nix fixed-output)
 
 `build.zig.zon`:
